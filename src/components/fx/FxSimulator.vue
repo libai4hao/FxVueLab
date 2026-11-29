@@ -17,6 +17,7 @@ const showSettlementDialog = ref(false)
 const settlementRecord = ref<IFxSimRecord | null>(null)
 const showAllInDialog = ref(false)
 const allInDirection = ref<'buy' | 'sell'>('buy')
+const allInPair = ref('EUR/USD')
 
 // 氛围提示
 const showVibeTip = ref(false)
@@ -49,13 +50,14 @@ watch(
   },
 )
 
-function handleSimEnd(record: any) {
+function handleSimEnd(record: IFxSimRecord) {
   settlementRecord.value = record
   showSettlementDialog.value = true
 }
 
-function handleConfirmAllIn(direction: 'buy' | 'sell') {
-  allInDirection.value = direction
+function handleConfirmAllIn(payload: { direction: 'buy' | 'sell'; pair: string }) {
+  allInDirection.value = payload.direction
+  allInPair.value = payload.pair
   showAllInDialog.value = true
 }
 
@@ -122,7 +124,7 @@ onUnmounted(() => {
     <FxAllInDialog
       :visible="showAllInDialog"
       :direction="allInDirection"
-      :pair="fx.currentPair || 'EUR/USD'"
+      :pair="allInPair"
       @close="showAllInDialog = false"
     />
   </div>

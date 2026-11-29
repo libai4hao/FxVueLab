@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { IFxPosition, IFxTradeHistory, IFxLoan, IFxSimRecord } from '@/data/fx'
-import { FX_BASE_RATES, FX_PAIRS, FX_MUSIC_TRACKS, TIMELINE_DEFAULT_MUSIC } from '@/data/fx'
+import { FX_PAIRS, TIMELINE_DEFAULT_MUSIC } from '@/data/fx'
 import { MOCK_FX_TIMELINES, type IFxTimeline, type IFxNewsItem } from '@/data/fxtimelines'
 import {
   generatePrice,
@@ -10,7 +10,7 @@ import {
   calcSimTime,
   calcTimelineProgress,
 } from '@/utils/fxEngine'
-import { storage, uid, formatDateTimeISO } from '@/utils/index'
+import { storage, uid } from '@/utils/index'
 
 const RECORDS_KEY = 'fx_records'
 const MUSIC_PREF_KEY = 'fx_music_pref'
@@ -89,9 +89,11 @@ export const useFxStore = defineStore('fx', () => {
     return loans.value.reduce((sum, l) => sum + l.totalDue, 0)
   })
 
-  // 净值
+  // 净值 = 可用余额 + 持仓市值（本金 + 浮盈）- 贷款应还本息
+  // 注意：持仓本金在开仓时已从 balance 扣除，这里必须加回来，否则下单瞬间就"亏损"
   const netValue = computed<number>(() => {
-    return balance.value + floatingPnL.value
+    const holdingValue = positions.value.reduce((sum, p) => sum + p.amount + p.floatingPnL, 0)
+    return balance.value + holdingValue - totalLoanDue.value
   })
 
   // 总收益率
@@ -187,6 +189,13 @@ export const useFxStore = defineStore('fx', () => {
   }
 
   // ========== 时光机 ==========
+  // 时间点位变化后，新闻流要按新日期重建，否则会留着"未来"的快讯
+  function syncNewsToTime() {
+    publishedNewsIds.value = new Set()
+    newsFeed.value = []
+    checkNews()
+  }
+
   function goToTimeMachine(daysAgo: number) {
     const targetDay = currentTimeline.value.durationDays - daysAgo
     if (targetDay < 0 || targetDay >= currentTimeline.value.durationDays) {
@@ -199,8 +208,9 @@ export const useFxStore = defineStore('fx', () => {
     dayOffset.value = targetDay
     dayProgress.value = 0.5
     isTimeMachine.value = true
-    // 重新计算持仓浮动盈亏
+    // 重新计算持仓浮动盈亏 + 同步快讯
     recalcPositions()
+    syncNewsToTime()
     return true
   }
 
@@ -208,6 +218,7 @@ export const useFxStore = defineStore('fx', () => {
     dayOffset.value = lastNormalDayOffset.value
     isTimeMachine.value = false
     recalcPositions()
+    syncNewsToTime()
   }
 
   // ========== 模拟控制 ==========
@@ -248,11 +259,18 @@ export const useFxStore = defineStore('fx', () => {
   }
 
   function endSim(reason: 'manual' | 'margin_call' | 'timeline_end' | 'reach_end') {
-    if (status.value === 'idle') return
+    if (status.value === 'idle' || status.value === 'ended') return
 
     // 平仓所有持仓
     for (const pos of [...positions.value]) {
       closePosition(pos.id, true)
+    }
+
+    // 清偿虚拟银行贷款（本金 + 利息），清完负债归零
+    const loanDue = totalLoanDue.value
+    if (loanDue > 0) {
+      balance.value -= loanDue
+      loans.value = []
     }
 
     const endRealTime = new Date().toISOString()
@@ -290,6 +308,12 @@ export const useFxStore = defineStore('fx', () => {
     publishedNewsIds.value = new Set()
     simStartRealTime.value = ''
     simStartSimTime.value = ''
+    // 回到时间线起点（倒数第 7 天），否则走到终点后 dayOffset 卡在 durationDays 上，
+    // startSim 的越界守卫会直接 return false，"再来一局"点了没反应
+    isTimeMachine.value = false
+    dayOffset.value = Math.max(0, currentTimeline.value.durationDays - 7)
+    dayProgress.value = 0.5
+    lastNormalDayOffset.value = dayOffset.value
   }
 
   function reachEnd() {
@@ -409,6 +433,7 @@ export const useFxStore = defineStore('fx', () => {
 
     balance.value -= cost
     positions.value.push(position)
+    currentPair.value = pair
     return true
   }
 
@@ -417,7 +442,9 @@ export const useFxStore = defineStore('fx', () => {
     if (idx === -1) return false
 
     const pos = positions.value[idx]
-    const finalPnl = calcFloatingPnl(pos.direction, pos.amount, pos.openPrice, pos.currentPrice, pos.pair)
+    // 用当前时刻价格平仓，避免使用上一帧 recalcPositions 留下的滞后价格
+    const closePrice = prices.value[pos.pair] ?? pos.currentPrice
+    const finalPnl = calcFloatingPnl(pos.direction, pos.amount, pos.openPrice, closePrice, pos.pair)
 
     // 归还本金 + 盈亏
     balance.value += pos.amount + finalPnl
@@ -428,7 +455,7 @@ export const useFxStore = defineStore('fx', () => {
       direction: pos.direction,
       amount: pos.amount,
       openPrice: pos.openPrice,
-      closePrice: pos.currentPrice,
+      closePrice: closePrice,
       pnl: finalPnl,
       openTime: pos.openTime,
       closeTime: simTime.value.toISOString(),

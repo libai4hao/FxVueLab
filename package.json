@@ -1,12 +1,12 @@
 {
-  "name": "miaoda-vite-react-app",
+  "name": "fxvuelab",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "bash scripts/build.sh",
-    "typecheck": "tsc -p tsconfig.app.json",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json",
     "lint": "concurrently npm:typecheck npm:lint:eslint",
     "lint:eslint": "eslint src",
     "precommit": "npm run lint",
@@ -81,12 +81,15 @@
   "devDependencies": {
     "@lark-apaas/coding-preset-vite-react": "^1.0.26",
     "@lark-apaas/coding-presets-react": "^0.1.0",
+    "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "concurrently": "^9",
     "eslint": "^9",
+    "eslint-plugin-vue": "^10.12.1",
     "typescript": "~5.9",
-    "vite": "^8"
+    "vite": "^8",
+    "vue-eslint-parser": "^10.4.2"
   }
 }

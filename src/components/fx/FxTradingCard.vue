@@ -1,5 +1,5 @@
 <script setup lang="ts">import { ref, computed } from 'vue';
-import { TrendingUp, TrendingDown, DollarSign, Wallet, BarChart3, History, Trophy, AlertTriangle, Target } from 'lucide-vue-next';
+import { TrendingUp, TrendingDown, DollarSign, Wallet, BarChart3, History, Trophy, Target } from 'lucide-vue-next';
 import GlassCard from '@/components/GlassCard.vue';
 import BadgeTag from '@/components/BadgeTag.vue';
 import { useFxStore } from '@/stores/fx';
@@ -50,14 +50,17 @@ function placeOrder() {
 function allIn() {
  if (fx.status !== 'running')
  return;
- emit('confirmAllIn', orderDirection.value);
+ emit('confirmAllIn', { direction: orderDirection.value, pair: selectedPair.value });
 }
 function closePos(id: string) {
  fx.closePosition(id);
 }
 const emit = defineEmits<{
  confirmAllIn: [
- direction: 'buy' | 'sell'
+ payload: {
+ direction: 'buy' | 'sell';
+ pair: string
+ }
  ];
  newSim: [
  ];
@@ -126,7 +129,7 @@ function reasonText(reason: string): string {
         <div v-if="fx.loans.length > 0" class="mt-4 pt-4 border-t border-slate-200/60">
           <div class="text-xs font-semibold text-slate-600 mb-2 flex items-center gap-1.5">
             <DollarSign class="w-3.5 h-3.5 text-amber-500" />
-            贷款概览
+            贷款概览 · {{ fx.loans.length }} 笔
           </div>
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="bg-amber-50/60 rounded-lg p-2">
@@ -138,8 +141,8 @@ function reasonText(reason: string): string {
               <div class="text-sm font-semibold text-amber-700 tabular-nums">8%</div>
             </div>
             <div class="bg-amber-50/60 rounded-lg p-2">
-              <div class="text-xs text-slate-500">笔数</div>
-              <div class="text-sm font-semibold text-amber-700 tabular-nums">{{ fx.loans.length }}</div>
+              <div class="text-xs text-slate-500">应还</div>
+              <div class="text-sm font-semibold text-amber-700 tabular-nums">{{ formatCurrency(fx.totalLoanDue, '$', 0) }}</div>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Trophy, TrendingUp, TrendingDown, BarChart3, Target, Clock, Calendar, XCircle, Sparkles } from 'lucide-vue-next'
+import { Trophy, TrendingDown, BarChart3, Target, Clock, Calendar, XCircle, Sparkles } from 'lucide-vue-next'
 import type { IFxSimRecord } from '@/data/fx'
 import { formatCurrency, formatPercent, formatDateTimeISO } from '@/utils/index'
 
@@ -19,12 +19,6 @@ function reasonText(reason: string): string {
     reach_end: '到达终点',
   }
   return map[reason] || reason
-}
-
-function reasonBadgeVariant(reason: string): string {
-  if (reason === 'margin_call') return 'danger'
-  if (reason === 'timeline_end') return 'warning'
-  return 'info'
 }
 
 const wallClockStr = computed(() => {

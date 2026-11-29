@@ -17,31 +17,43 @@ import {
 import GlassCard from '@/components/GlassCard.vue'
 import BadgeTag from '@/components/BadgeTag.vue'
 import { useFxStore } from '@/stores/fx'
-import { SPEED_OPTIONS, TIME_MACHINE_PRESETS } from '@/data/fx'
+import { SPEED_OPTIONS, TIME_MACHINE_PRESETS, FX_MUSIC_TRACKS } from '@/data/fx'
 import { formatDateTimeCN, cn } from '@/utils/index'
+import type { IFxSimRecord } from '@/data/fx'
 
 const fx = useFxStore()
 
+const emit = defineEmits<{
+  start: []
+  end: [record: IFxSimRecord]
+  openLoan: []
+  openMusic: []
+}>()
+
 const simTimeStr = computed(() => formatDateTimeCN(fx.simTime))
 
-const statusLabel = computed(() => {
+const statusLabel = computed<string>(() => {
   switch (fx.status) {
     case 'idle': return '未开始'
     case 'running': return '运行中'
     case 'paused': return '已暂停'
     case 'ended': return '已结束'
+    default: return '未开始'
   }
 })
-// 时间线图标映射
+// 时间线图标映射（key 必须与 data/fxtimelines.ts 里的 timeline.id 一致）
 const TIMELINE_ICONS: Record<string, typeof Globe> = {
-  current: Globe,
-  'fx-warrior': Swords,
-  'trend-hunter': Target,
-  'volatility-king': Flame,
-  'post-covid': TrendingUp,
+  '1': Globe,
+  '2': Swords,
+  '3': Target,
+  '4': Flame,
+  '5': TrendingUp,
 };
+
 function toggleSim() {
-  if (fx.status === 'idle') {
+  if (fx.status === 'idle' || fx.status === 'ended') {
+    // 上一局已结束：先重置账户与时间点位，再开新局
+    if (fx.status === 'ended') fx.resetSim()
     const ok = fx.startSim()
     if (ok) {
       fx.startLoop()
@@ -73,6 +85,21 @@ function goToPreset(days: number) {
   fx.goToTimeMachine(days)
 }
 
+function isPresetDisabled(days: number): boolean {
+  if (days >= fx.currentTimeline.durationDays) return true
+  return fx.status === 'running' || fx.status === 'paused'
+}
+
+function presetTitle(days: number): string {
+  if (days >= fx.currentTimeline.durationDays) {
+    return `超出当前时间线范围（共 ${fx.currentTimeline.durationDays} 天）`
+  }
+  if (fx.status === 'running' || fx.status === 'paused') {
+    return '模拟进行中不可跳转时间，请先结束本局'
+  }
+  return ''
+}
+
 function backToRealtime() {
   fx.exitTimeMachine()
 }
@@ -94,13 +121,6 @@ function setCapital(val: number) {
     fx.initialCapital = Math.max(100, val)
   }
 }
-
-const emit = defineEmits<{
-  start: []
-  end: [record: any]
-  openLoan: []
-  openMusic: []
-}>()
 </script>
 
 <template>
@@ -110,31 +130,20 @@ const emit = defineEmits<{
       <!-- 顶部：时间大字 + 状态 -->
       <div class="flex flex-col md:flex-row md:items-center gap-4 pb-4 border-b border-slate-200/60">
         <div class="flex-1">
-          <div class="flex items-center gap-2 mb-1">
-            <div
-            :class="[
-              'size-11 rounded-lg flex items-center justify-center shrink-0',
-              {
-                'bg-accent text-accent-foreground': fx.currentTimelineId === 'now',
-                'bg-primary/20 text-primary': fx.currentTimelineId !== 'now'
-              }
-            ]"
-          >
-            <component :is="TIMELINE_ICONS[fx.currentTimelineId] ?? Globe" class="size-5" />
-          </div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <div class="size-11 rounded-lg flex items-center justify-center shrink-0 bg-primary/20 text-primary">
+              <component :is="TIMELINE_ICONS[fx.currentTimelineId] ?? Globe" class="size-5" />
+            </div>
 
             <span class="text-xs text-slate-500">FX模拟</span>
-            <br/>
-            <div class="flex items-center gap-2">
-              <BadgeTag variant="info" size="sm">{{ fx.currentTimeline.marketStatus }}</BadgeTag>
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5 max-w-xl">
-              <span class="text-xs text-slate-500 truncate">{{ fx.currentTimeline.description }}</span>
-            </p>
+            <BadgeTag variant="info" size="sm">{{ fx.currentTimeline.marketStatus }}</BadgeTag>
             <BadgeTag v-if="fx.isTimeMachine" variant="purple" size="sm">
               <Rewind class="w-3 h-3 mr-0.5" />
               时光机节点
             </BadgeTag>
+            <p class="w-full text-xs text-slate-500 truncate">
+              {{ fx.currentTimeline.description }}
+            </p>
           </div>
           <div class="text-2xl md:text-3xl font-bold text-slate-800 tabular-nums tracking-tight">
             {{ simTimeStr }}
@@ -155,18 +164,18 @@ const emit = defineEmits<{
           <button
             class="flex items-center gap-2 px-4 py-2.5 rounded-xl font-medium text-sm transition-all"
             :class="{
-              'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/30': fx.status === 'idle' || fx.status === 'paused',
+              'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/30': fx.status === 'idle' || fx.status === 'paused' || fx.status === 'ended',
               'bg-amber-500 hover:bg-amber-600 text-white shadow-lg shadow-amber-500/30': fx.status === 'running',
             }"
             @click="toggleSim"
           >
             <component :is="fx.status === 'running' ? Pause : Play" class="w-4 h-4" />
-            {{ fx.status === 'idle' ? '开始模拟' : fx.status === 'running' ? '暂停' : fx.status === 'paused' ? '继续' : '已结束' }}
+            {{ fx.status === 'idle' ? '开始模拟' : fx.status === 'running' ? '暂停' : fx.status === 'paused' ? '继续' : '再来一局' }}
           </button>
           <button
             class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl font-medium text-sm bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-            :disabled="fx.status === 'idle'"
-            :title="fx.status === 'idle' ? '请先点击开始模拟' : ''"
+            :disabled="fx.status === 'idle' || fx.status === 'ended'"
+            :title="fx.status === 'idle' || fx.status === 'ended' ? '当前没有进行中的模拟' : ''"
             @click="endSim"
           >
             <Square class="w-4 h-4" />
@@ -211,11 +220,9 @@ const emit = defineEmits<{
             class="w-full h-9 px-3 rounded-lg bg-white/70 border border-slate-200/60 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-400/40 cursor-pointer"
             @change="fx.setTrack(($event.target as HTMLSelectElement).value)"
           >
-            <option value="deepspace">深空氛围</option>
-            <option value="neon">霓虹战场</option>
-            <option value="quiet">静谧时光</option>
-            <option value="heartbeat">心跳加速</option>
-            <option value="lofi">午后Lofi</option>
+            <option v-for="track in FX_MUSIC_TRACKS" :key="track.id" :value="track.id">
+              {{ track.name }}
+            </option>
           </select>
           <div class="flex items-center gap-2">
             <Zap class="w-3.5 h-3.5 text-slate-400" />
@@ -296,10 +303,14 @@ const emit = defineEmits<{
           v-for="p in TIME_MACHINE_PRESETS"
           :key="p.days"
           class="px-2 py-0.5 rounded-md text-xs transition-all"
-          :class="fx.isTimeMachine && fx.dayOffset === (fx.currentTimeline.durationDays - p.days)
-            ? 'bg-violet-100 text-violet-700 font-medium'
-            : 'bg-slate-100/70 hover:bg-violet-50 text-slate-600 hover:text-violet-600'"
-          :disabled="p.days >= fx.currentTimeline.durationDays"
+          :class="[
+            fx.isTimeMachine && fx.dayOffset === (fx.currentTimeline.durationDays - p.days)
+              ? 'bg-violet-100 text-violet-700 font-medium'
+              : 'bg-slate-100/70 hover:bg-violet-50 text-slate-600 hover:text-violet-600',
+            isPresetDisabled(p.days) ? 'opacity-40 cursor-not-allowed hover:bg-slate-100/70 hover:text-slate-600' : '',
+          ]"
+          :disabled="isPresetDisabled(p.days)"
+          :title="presetTitle(p.days)"
           @click="goToPreset(p.days)"
         >
           {{ p.label }}

@@ -77,9 +77,9 @@ const tabs = [
       <!-- Footer -->
       <footer class="fixed bottom-0 left-0 right-0 py-2.5 text-center text-xs text-slate-400 bg-white/30 backdrop-blur-md border-t border-white/40">
           <p>© 2024 股真人 · 数据仅供参考，不构成投资建议</p>
-          <p className="mt-1">面向个人用户的轻量数据查询工具站</p>
-          <p className="mt-1">外汇模拟交易使用虚拟资金，仅供学习体验</p>
-          <p className="mt-2 text-[11px] text-muted-foreground/70 font-mono">股真人 v1.0.0</p>
+          <p class="mt-1">面向个人用户的轻量数据查询工具站</p>
+          <p class="mt-1">外汇模拟交易使用虚拟资金，仅供学习体验</p>
+          <p class="mt-2 text-[11px] text-slate-400/70 font-mono">股真人 v1.0.0</p>
       </footer>
     </div>
   </div>
