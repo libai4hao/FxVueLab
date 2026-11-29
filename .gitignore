@@ -49,8 +49,7 @@ tmp/
 temp/
 .playwright-cli/
 
-# Lock files (keep package-lock.json for consistent installs)
-yarn.lock
+# Lock files：仓库统一用 npm，package-lock.json 入库保证可复现，不再忽略 yarn/pnpm
 pnpm-lock.yaml
 
 # Cache files

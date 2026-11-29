@@ -68,6 +68,8 @@ function handleNewSim() {
 
 onUnmounted(() => {
   fx.stopLoop()
+  // 离开 FX 页时关掉背景音乐，避免切走标签后还在响
+  fx.stopMusic()
 })
 </script>
 

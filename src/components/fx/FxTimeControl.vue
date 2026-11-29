@@ -4,7 +4,6 @@ import {
   Play,
   Pause,
   Square,
-  Zap,
   Globe,
   Swords,
   Target,
@@ -13,6 +12,9 @@ import {
   SkipForward,
   Rewind,
   Calendar,
+  Volume1,
+  Volume2,
+  VolumeX,
 } from 'lucide-vue-next'
 import GlassCard from '@/components/GlassCard.vue'
 import BadgeTag from '@/components/BadgeTag.vue'
@@ -31,6 +33,18 @@ const emit = defineEmits<{
 }>()
 
 const simTimeStr = computed(() => formatDateTimeCN(fx.simTime))
+
+const musicLabel = computed(() =>
+  FX_MUSIC_TRACKS.find(t => t.id === fx.currentTrackId)?.name ?? '背景音乐',
+)
+
+function toggleMusic() {
+  void fx.toggleMusic()
+}
+
+function chooseTrack(trackId: string) {
+  fx.setTrack(trackId)
+}
 
 const statusLabel = computed<string>(() => {
   switch (fx.status) {
@@ -181,12 +195,58 @@ function setCapital(val: number) {
             <Square class="w-4 h-4" />
             结束
           </button>
+
+          <!-- 背景音乐：只保留一个靠右的小按钮，hover 展开曲目/音量 -->
+          <div class="relative group shrink-0">
+            <button
+              class="w-10 h-10 rounded-xl flex items-center justify-center transition-all"
+              :class="fx.isMusicPlaying
+                ? 'bg-violet-500 text-white shadow-lg shadow-violet-500/30'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-500'"
+              :title="fx.musicSupported
+                ? (fx.isMusicPlaying ? `播放中：${musicLabel}（点击暂停，悬停换曲）` : `播放背景音乐：${musicLabel}`)
+                : '当前浏览器不支持 Web Audio，无法播放背景音乐'"
+              :disabled="!fx.musicSupported"
+              @click="toggleMusic"
+            >
+              <component :is="fx.isMusicPlaying ? Volume2 : VolumeX" class="w-4 h-4" />
+            </button>
+
+            <div
+              class="hidden group-hover:block group-focus-within:block absolute right-0 top-full mt-2 w-56 p-3 rounded-xl bg-white shadow-xl shadow-slate-300/40 border border-slate-200/70 z-40"
+            >
+              <div class="text-xs text-slate-500 mb-2">背景音乐 · {{ musicLabel }}</div>
+              <button
+                v-for="track in FX_MUSIC_TRACKS"
+                :key="track.id"
+                class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-all"
+                :class="track.id === fx.currentTrackId
+                  ? 'bg-violet-50 text-violet-700 font-medium'
+                  : 'text-slate-600 hover:bg-slate-50'"
+                @click="chooseTrack(track.id)"
+              >
+                {{ track.name }}
+              </button>
+              <div class="flex items-center gap-2 mt-2 pt-2 border-t border-slate-200/60">
+                <Volume1 class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  :value="fx.musicVolume"
+                  class="flex-1 h-1.5 accent-violet-500"
+                  aria-label="背景音乐音量"
+                  @input="fx.setVolume(Number(($event.target as HTMLInputElement).value))"
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- 时间线信息 + 初始资金 + 贷款 + 音乐 -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-        
+      <!-- 初始资金 + 时间线 -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4">
 
         <!-- 初始资金 -->
         <div class="space-y-2">
@@ -212,45 +272,19 @@ function setCapital(val: number) {
           </button>
         </div>
 
-        <!-- 音乐控制 -->
-        <div class="space-y-2" style="width: min-content;">
-          <div class="text-xs text-slate-500">背景音乐</div>
+        <!-- 时间线 -->
+        <div class="space-y-2">
+          <div class="text-xs text-slate-500">时间线</div>
           <select
-            :value="fx.currentTrackId"
-            class="w-full h-9 px-3 rounded-lg bg-white/70 border border-slate-200/60 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-400/40 cursor-pointer"
-            @change="fx.setTrack(($event.target as HTMLSelectElement).value)"
+            :value="fx.currentTimelineId"
+            class="w-full h-9 px-3 rounded-lg bg-white/70 border border-slate-200/60 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-400/40 cursor-pointer disabled:opacity-50"
+            :disabled="fx.status === 'running' || fx.status === 'paused'"
+            @change="selectTimeline(($event.target as HTMLSelectElement).value)"
           >
-            <option v-for="track in FX_MUSIC_TRACKS" :key="track.id" :value="track.id">
-              {{ track.name }}
-            </option>
+            <option v-for="t in fx.allTimelines" :key="t.id" :value="t.id">{{ t.name }}</option>
           </select>
-          <div class="flex items-center gap-2">
-            <Zap class="w-3.5 h-3.5 text-slate-400" />
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              :value="fx.musicVolume"
-              class="flex-1 h-1.5 accent-violet-500"
-              @input="fx.setVolume(Number(($event.target as HTMLInputElement).value))"
-            />
-          </div>
+          <p class="text-xs text-slate-400">{{ fx.currentTimeline.durationDays }} 天 · 波动 {{ (fx.currentTimeline.volatility * 100).toFixed(1) }}%</p>
         </div>
-      </div>
-
-      <!-- 时间线信息 -->
-      <div class="space-y-2">
-        <div class="text-xs text-slate-500">时间线</div>
-        <select
-          :value="fx.currentTimelineId"
-          class="w-full h-9 px-3 rounded-lg bg-white/70 border border-slate-200/60 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-violet-400/40 cursor-pointer disabled:opacity-50"
-          :disabled="fx.status === 'running' || fx.status === 'paused'"
-          @change="selectTimeline(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="t in fx.allTimelines" :key="t.id" :value="t.id">{{ t.name }}</option>
-        </select>
-        
       </div>
 
       <!-- 时间线进度条 -->

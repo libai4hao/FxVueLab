@@ -11,6 +11,7 @@ import {
   calcTimelineProgress,
 } from '@/utils/fxEngine'
 import { storage, uid } from '@/utils/index'
+import { FxMusicEngine, fxMusic } from '@/utils/fxMusic'
 
 const RECORDS_KEY = 'fx_records'
 const MUSIC_PREF_KEY = 'fx_music_pref'
@@ -138,18 +139,40 @@ export const useFxStore = defineStore('fx', () => {
   }
 
   // ========== 音乐 ==========
-  const currentTrackId = ref<string>(storage.get(MUSIC_PREF_KEY, { track: 'quiet' }).track)
-  const musicVolume = ref<number>(storage.get(MUSIC_PREF_KEY, { volume: 0.3 }).volume)
+  // 只读一次偏好，避免 track / volume 两次 get 各自拿到不同的默认值
+  const musicPrefInit = storage.get<{ track?: string; volume?: number }>(MUSIC_PREF_KEY, {})
+  const currentTrackId = ref<string>(musicPrefInit.track ?? 'quiet')
+  const musicVolume = ref<number>(typeof musicPrefInit.volume === 'number' ? musicPrefInit.volume : 0.3)
   const isMusicPlaying = ref<boolean>(false)
+  const musicSupported = FxMusicEngine.isSupported()
+
+  /** 切换播放状态；浏览器要求用户手势才能出声，所以只能由点击触发 */
+  async function toggleMusic(): Promise<boolean> {
+    if (isMusicPlaying.value) {
+      stopMusic()
+      return false
+    }
+    const started = await fxMusic.play(currentTrackId.value)
+    isMusicPlaying.value = started
+    return started
+  }
+
+  function stopMusic() {
+    fxMusic.stop()
+    isMusicPlaying.value = false
+  }
 
   function setTrack(trackId: string) {
     currentTrackId.value = trackId
     storage.set(MUSIC_PREF_KEY, { track: trackId, volume: musicVolume.value })
+    // 正在播放时切歌，音源跟着换
+    if (isMusicPlaying.value) void fxMusic.play(trackId)
   }
 
   function setVolume(vol: number) {
     musicVolume.value = vol
     storage.set(MUSIC_PREF_KEY, { track: currentTrackId.value, volume: vol })
+    fxMusic.setVolume(vol)
   }
 
   // ========== 战报 ==========
@@ -174,14 +197,14 @@ export const useFxStore = defineStore('fx', () => {
       dayProgress.value = 0.5
       isTimeMachine.value = false
     }
-    // 切换时间线自动换对应音乐（只更新选择，不自动播放）
+    // 切换时间线自动换对应音乐；正在播放时音源一起换
     const defaultMusic = TIMELINE_DEFAULT_MUSIC[timelineId]
     if (defaultMusic) {
       currentTrackId.value = defaultMusic
+      if (isMusicPlaying.value) void fxMusic.play(defaultMusic)
     }
-    // TODO 氛围提示
     if (tl) {
-      vibeTip.value = `进入${tl.name}时间线 · 专属背景音乐响起`
+      vibeTip.value = `进入${tl.name}时间线 · 专属背景音乐${isMusicPlaying.value ? '已切换' : '待开启'}`
     }
     // 重置状态
     resetSim()
@@ -509,9 +532,11 @@ export const useFxStore = defineStore('fx', () => {
   function init() {
     // 从 storage 恢复战报
     simRecords.value = storage.get<IFxSimRecord[]>(RECORDS_KEY, [])
-    const musicPref = storage.get<{ track: string; volume: number }>(MUSIC_PREF_KEY, { track: 'quiet', volume: 0.3 })
-    currentTrackId.value = musicPref.track
-    musicVolume.value = musicPref.volume
+    const pref = storage.get<{ track?: string; volume?: number }>(MUSIC_PREF_KEY, {})
+    currentTrackId.value = pref.track ?? currentTrackId.value
+    musicVolume.value = typeof pref.volume === 'number' ? pref.volume : musicVolume.value
+    // 音量要同步给音频引擎（此时还没播放，只记下增益）
+    fxMusic.setVolume(musicVolume.value)
   }
 
   return {
@@ -537,6 +562,7 @@ export const useFxStore = defineStore('fx', () => {
     currentTrackId,
     musicVolume,
     isMusicPlaying,
+    musicSupported,
     simRecords,
     vibeTip,
     autoSettlement,
@@ -576,6 +602,8 @@ export const useFxStore = defineStore('fx', () => {
     takeLoan,
     setTrack,
     setVolume,
+    toggleMusic,
+    stopMusic,
     init,
     checkNews,
     clearVibeTip,
